@@ -1,21 +1,21 @@
 # MathChrono 🧮
 
-A daily math quiz app built for kids. 20 questions, 2 minutes, every night.
+A daily math quiz app built for kids. 40 questions, 2 min 15 s, every night.
 
-Designed for a 10-year-old learning multiplication and division tables progressively — one new set of numbers each week. Runs entirely in the browser with no backend or database required.
+Designed for a 5th grader learning multiplication and division tables progressively — one table per school test — while keeping last year's addition and subtraction fresh. Runs entirely in the browser with no backend or database required.
 
 ---
 
 ## Features
 
-- **Timed quiz** — 20 questions in 2 minutes, with a live countdown bar
-- **Weekly progression** — 11 predefined stages, from ×{0, 10} up to full multiplication and division tables
-- **3 difficulty levels** — Easy (numbers 1–5), Medium (all 0–10), Hard (numbers 4–10)
-- **No duplicate questions** — `0×5` and `5×0` are treated as the same; every stage number is guaranteed to appear at least once per quiz
+- **Timed quiz** — 40 questions in 2 min 15 s, shown all at once like the paper sheet; tap a cell to jump to it
+- **The kid picks the level** — `/niveau` lists the 5e année tables and the 4e année addition/subtraction levels; the level of the week is preselected
+- **Rappels** — each quiz is 30 new questions + 10 review questions from the other réussi levels of the same family (25 review for Table du 10 and Table du 0)
+- **No duplicate questions** — `0×5` and `5×0` are the same fact; facts only repeat when a level is too small to fill the quiz
 - **Custom numpad** — large tap-friendly numpad optimised for iPad (no native keyboard popup)
 - **Weekly dashboard** — home screen shows this week's quiz count, best score, and average; resets every Friday at 17:00
-- **Results history** — all past quizzes saved locally with score, time, stage and difficulty
-- **Parent settings page** — change the active stage and difficulty at `/settings`
+- **Results history** — all past quizzes saved locally with score, time and level
+- **Parent settings page** — mark tables as réussi at `/settings` (the Monday prompt does it too)
 - **PWA ready** — can be added to the iPad/iPhone home screen for a full-screen app experience
 - **Fully in French**
 
@@ -41,15 +41,16 @@ MathChrono/
 ├── frontend/
 │   ├── src/
 │   │   ├── data/
-│   │   │   └── stages.js          # All 11 stages + 3 difficulties + question generator
+│   │   │   ├── levels.js          # 5e and 4e levels + quiz builder (new questions + rappels)
+│   │   │   └── quiz.js            # Quiz length, duration, question text helpers
 │   │   ├── stores/
-│   │   │   └── appStore.js        # Pinia store — active stage, difficulty, results history
+│   │   │   └── appStore.js        # Pinia store — réussi levels, chosen level, results history
 │   │   ├── views/
 │   │   │   ├── HomeView.vue       # Dashboard with weekly stats
 │   │   │   ├── QuizView.vue       # Live quiz with custom numpad
 │   │   │   ├── ResultView.vue     # Score + answer breakdown after each quiz
 │   │   │   ├── ResultsHistoryView.vue  # /results — full history table
-│   │   │   └── SettingsView.vue   # /settings — stage + difficulty selector
+│   │   │   └── SettingsView.vue   # /settings — mark tables as réussi
 │   │   ├── router/index.js
 │   │   ├── App.vue
 │   │   ├── main.js
@@ -66,29 +67,21 @@ MathChrono/
 
 ---
 
-## Stages
+## Levels
 
-| Stage | Name | Content |
-|---|---|---|
-| 1 | Semaine 1 | × {0, 10} |
-| 2 | Semaine 2 | × {0, 2, 10} |
-| 3 | Semaine 3 | × {0, 2, 5, 10} |
-| 4 | Semaine 4 | × {0, 1, 2, 5, 10} |
-| 5 | Semaine 5 | × {0, 1, 2, 3, 5, 10} |
-| 6 | Semaine 6 | × {0, 1, 2, 3, 4, 5, 10} |
-| 7 | Semaine 7 | × {0–6, 10} |
-| 8 | Semaine 8 | × {0–7, 10} |
-| 9 | Semaine 9 | × {0–8, 10} |
-| 10 | Semaine 10 | × {0–10} |
-| 11 | Semaine 11 | × + ÷ {0–10} |
+**5e année — multiplication et division** (school order). Each table mixes `n × k`, `n·k ÷ n`, `n·k ÷ k` and `n × _ = n·k`, with k from 0 to 10.
 
-## Difficulty Levels
+Table du 1 · Table du 2 · Table du 10 · Les jumeaux (k × k) · Table du 5 · Table du 0 · Table du 4 · Table du 3 · Table du 9 · Table du 6 · Table du 7 · Table du 8
 
-| Level | Numbers used | Description |
-|---|---|---|
-| 🟢 Facile | 1–5 | Easy combinations only |
-| 🟡 Moyen | 0–10 | All numbers (default) |
-| 🔴 Difficile | 4–10 | Harder combinations only |
+A table becomes **réussi** when the Friday school test is passed (Monday prompt or `/settings`). The **level of the week** is the first table not yet réussi.
+
+**4e année — addition et soustraction** (all réussi):
+
+| Addition | Soustraction |
+|---|---|
+| +0 et +1, +2, les doubles, presque-doubles, amis de 10, +10, +9, jusqu'à 20 | −0 et −1, −2, les moitiés, amis de 10, −10, −9, jusqu'à 20 |
+
+**Rappels** come only from the same family: a table never pulls addition or subtraction, and vice versa. With no other réussi level in the family, the quiz is 40 new questions.
 
 ---
 
@@ -122,11 +115,12 @@ npm run build
 
 | Route | Description |
 |---|---|
-| `/` | Home — weekly stats and start button |
+| `/` | Home — level of the week, weekly stats, start button |
+| `/niveau` | Level picker |
 | `/quiz` | Active quiz |
 | `/result` | Score and answer review after a quiz |
 | `/results` | Full quiz history |
-| `/settings` | Parent page — change stage and difficulty |
+| `/settings` | Parent page — mark tables as réussi |
 
 ---
 

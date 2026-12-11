@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { STAGES, DIFFICULTIES, getStageById, getDifficultyById } from '../data/stages.js'
+import { LEVELS_5E, getLevelById, levelLabel } from '../data/levels.js'
 
 /**
  * Returns the most recent Friday at 17:00 as a Date.
@@ -28,19 +28,25 @@ function getLastFridayAfternoon() {
 export const useAppStore = defineStore(
   'mathchrono',
   () => {
-    const activeStageId = ref(1) // default: Semaine 1
-    const difficultyId = ref('medium') // default: Moyen
+    const passedLevelIds = ref([]) // 5e levels confirmed by the Friday school test (4e levels are always réussi)
+    const selectedLevelId = ref(null) // level chosen by the kid for the current quiz
     const lastMondayPromptShown = ref(null) // ISO string — when the Monday prompt was last dismissed
-    const passedStageIds = ref([]) // IDs of stages the child has passed the school test for
     const results = ref([])
 
-    const activeStage = computed(() => getStageById(activeStageId.value))
-    const activeDifficulty = computed(() => getDifficultyById(difficultyId.value))
+    /** The school's current level: first 5e level not yet réussi (null when all are). */
+    const weekLevel = computed(() => LEVELS_5E.find((l) => !passedLevelIds.value.includes(l.id)) ?? null)
 
-    const nextStage = computed(() => {
-      const idx = STAGES.findIndex((s) => s.id === activeStageId.value)
-      return idx < STAGES.length - 1 ? STAGES[idx + 1] : null
+    /** The level after the week's level, shown in the Monday prompt. */
+    const nextWeekLevel = computed(() => {
+      const idx = LEVELS_5E.indexOf(weekLevel.value)
+      if (idx === -1) return null
+      return LEVELS_5E.slice(idx + 1).find((l) => !passedLevelIds.value.includes(l.id)) ?? null
     })
+
+    /** Level the quiz will use: the kid's pick, else the week's level. */
+    const currentLevel = computed(
+      () => getLevelById(selectedLevelId.value) ?? weekLevel.value ?? LEVELS_5E[LEVELS_5E.length - 1],
+    )
 
     /**
      * True on Monday if the prompt hasn't been shown since last Friday 17:00.
@@ -92,50 +98,39 @@ export const useAppStore = defineStore(
       return { count: wr.length, best, avg }
     })
 
-    function setActiveStage(id) {
-      activeStageId.value = id
+    function selectLevel(id) {
+      selectedLevelId.value = id
     }
 
-    function setDifficulty(id) {
-      difficultyId.value = id
-    }
-
-    function advanceStage() {
-      const idx = STAGES.findIndex((s) => s.id === activeStageId.value)
-      if (idx < STAGES.length - 1) {
-        // Mark the current stage as passed before advancing
-        if (!passedStageIds.value.includes(activeStageId.value)) {
-          passedStageIds.value.push(activeStageId.value)
-        }
-        activeStageId.value = STAGES[idx + 1].id
-      }
+    /** Monday prompt "yes": the week's level is réussi. */
+    function markWeekLevelPassed() {
+      if (weekLevel.value) passedLevelIds.value.push(weekLevel.value.id)
     }
 
     function dismissMondayPrompt() {
       lastMondayPromptShown.value = new Date().toISOString()
     }
 
-    function toggleStagePassed(id) {
-      const idx = passedStageIds.value.indexOf(id)
+    function toggleLevelPassed(id) {
+      const idx = passedLevelIds.value.indexOf(id)
       if (idx === -1) {
-        passedStageIds.value.push(id)
+        passedLevelIds.value.push(id)
       } else {
-        passedStageIds.value.splice(idx, 1)
+        passedLevelIds.value.splice(idx, 1)
       }
     }
 
     /**
      * Save a completed quiz result.
-     * @param {{ score: number, total: number, timeUsedSeconds: number, answers: Array }} result
+     * @param {{ levelId: string, score: number, total: number, reviewCount: number, timeUsedSeconds: number, answers: Array }} result
      */
     function saveResult(result) {
+      const level = getLevelById(result.levelId)
       results.value.unshift({
         id: Date.now(),
-        stageId: activeStageId.value,
-        stageName: activeStage.value.name,
-        difficultyId: difficultyId.value,
-        difficultyLabel: activeDifficulty.value.label,
-        difficultyEmoji: activeDifficulty.value.emoji,
+        levelId: result.levelId,
+        stageName: level ? levelLabel(level) : '', // field name kept: history shows it for old results too
+        reviewCount: result.reviewCount,
         score: result.score,
         total: result.total,
         timeUsedSeconds: result.timeUsedSeconds,
@@ -154,11 +149,11 @@ export const useAppStore = defineStore(
     }
 
     return {
-      activeStageId,
-      activeStage,
-      nextStage,
-      difficultyId,
-      activeDifficulty,
+      passedLevelIds,
+      selectedLevelId,
+      weekLevel,
+      nextWeekLevel,
+      currentLevel,
       lastMondayPromptShown,
       shouldShowMondayPrompt,
       results,
@@ -167,17 +162,13 @@ export const useAppStore = defineStore(
       weekStats,
       lastWeekResults,
       lastWeekStats,
-      passedStageIds,
-      toggleStagePassed,
-      setActiveStage,
-      setDifficulty,
-      advanceStage,
+      selectLevel,
+      markWeekLevelPassed,
+      toggleLevelPassed,
       dismissMondayPrompt,
       saveResult,
       clearResults,
       clearWeekResults,
-      STAGES,
-      DIFFICULTIES,
     }
   },
   {

@@ -20,10 +20,13 @@
           <!-- Current & next stage info -->
           <div class="bg-indigo-50 rounded-2xl px-4 py-3 mb-6 text-sm">
             <p class="text-indigo-400 font-bold uppercase tracking-widest text-xs mb-1">Niveau actuel</p>
-            <p class="font-black text-indigo-700 text-base">{{ store.activeStage.name }}</p>
-            <template v-if="store.nextStage">
+            <p class="font-black text-indigo-700 text-base">{{ store.weekLevel?.name }}</p>
+            <template v-if="store.nextWeekLevel">
               <p class="text-gray-400 text-xs mt-2">✅ Si oui → passage à</p>
-              <p class="font-black text-green-600 text-base">{{ store.nextStage.name }}</p>
+              <p class="font-black text-green-600 text-base">{{ store.nextWeekLevel.name }}</p>
+            </template>
+            <template v-else-if="store.weekLevel">
+              <p class="text-green-600 font-bold text-xs mt-2">✅ Si oui → toutes les tables sont réussies !</p>
             </template>
             <template v-else>
               <p class="text-yellow-600 font-bold text-xs mt-2">🏆 Tu es déjà au niveau maximum !</p>
@@ -33,7 +36,7 @@
           <!-- Buttons -->
           <div class="flex flex-col gap-3">
             <button
-              v-if="store.nextStage"
+              v-if="store.weekLevel"
               @click="onPassedTest"
               class="bg-green-500 active:scale-95 text-white text-xl font-black py-5 rounded-2xl shadow transition-all"
             >
@@ -42,11 +45,11 @@
             <button
               @click="onDismiss"
               class="font-black text-lg py-5 rounded-2xl transition-all active:scale-95"
-              :class="store.nextStage
+              :class="store.weekLevel
                 ? 'bg-gray-100 text-gray-600'
                 : 'bg-indigo-600 text-white shadow'"
             >
-              {{ store.nextStage ? 'Pas encore 😅' : 'Super, continuons ! 💪' }}
+              {{ store.weekLevel ? 'Pas encore 😅' : 'Super, continuons ! 💪' }}
             </button>
           </div>
         </div>
@@ -63,19 +66,14 @@
       <p class="text-xl text-purple-500 font-semibold mt-2">2 min 15 s · 40 questions</p>
     </div>
 
-    <!-- Stage + difficulty badge -->
+    <!-- Level of the week -->
     <div class="bg-white rounded-2xl shadow-md px-8 py-4 mb-6 text-center border-2 border-indigo-100 w-full">
-      <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest mb-1">Niveau actuel</p>
-      <p class="text-2xl font-black text-indigo-700">{{ store.activeStage.name }}</p>
-      <p class="text-sm text-gray-500 mt-1">{{ store.activeStage.description }}</p>
-      <div class="mt-3 flex items-center justify-center gap-2">
-        <span class="text-lg">{{ store.activeDifficulty.emoji }}</span>
-        <span
-          class="text-sm font-black px-3 py-0.5 rounded-full"
-          :class="difficultyBadgeClass"
-        >{{ store.activeDifficulty.label }}</span>
-        <span class="text-xs text-gray-400">· {{ store.activeDifficulty.description }}</span>
-      </div>
+      <p class="text-xs font-bold text-indigo-400 uppercase tracking-widest mb-1">Niveau de la semaine</p>
+      <template v-if="store.weekLevel">
+        <p class="text-2xl font-black text-indigo-700">{{ store.weekLevel.name }}</p>
+        <p class="text-sm text-gray-500 mt-1">{{ store.weekLevel.example }}</p>
+      </template>
+      <p v-else class="text-2xl font-black text-green-600">Toutes les tables sont réussies ! 🏆</p>
     </div>
 
     <!-- Weekly stats card -->
@@ -182,7 +180,6 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
 import { useAppStore } from '../stores/appStore.js'
 import { useRouter } from 'vue-router'
 
@@ -190,24 +187,17 @@ const store = useAppStore()
 const router = useRouter()
 
 function startQuiz() {
-  router.push('/quiz')
+  router.push('/niveau')
 }
 
 function onPassedTest() {
-  store.advanceStage()
+  store.markWeekLevelPassed()
   store.dismissMondayPrompt()
 }
 
 function onDismiss() {
   store.dismissMondayPrompt()
 }
-
-const difficultyBadgeClass = computed(() => {
-  const id = store.difficultyId
-  if (id === 'easy')   return 'bg-green-100 text-green-700'
-  if (id === 'medium') return 'bg-yellow-100 text-yellow-700'
-  return 'bg-red-100 text-red-700'
-})
 
 function barHeight(score, total) {
   const pct = score / total

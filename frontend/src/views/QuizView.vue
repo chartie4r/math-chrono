@@ -173,14 +173,15 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore.js'
-import { generateQuestions } from '../data/stages.js'
+import { buildQuiz } from '../data/levels.js'
 import { QUIZ_QUESTION_COUNT, QUIZ_SECONDS, splitQuestion, formatSeconds } from '../data/quiz.js'
 
 const store = useAppStore()
 const router = useRouter()
 
+const level = store.currentLevel
 const questions = ref(
-  generateQuestions(store.activeStage, store.activeDifficulty, QUIZ_QUESTION_COUNT)
+  buildQuiz(level, store.passedLevelIds, QUIZ_QUESTION_COUNT)
     .map((q) => ({ ...q, ...splitQuestion(q.text) })),
 )
 const answers = ref(questions.value.map(() => null)) // number | null, same order as the sheet
@@ -301,6 +302,8 @@ function finishQuiz() {
     correct: answers.value[i] === q.answer,
   }))
   store.saveResult({
+    levelId: level.id,
+    reviewCount: questions.value.filter((q) => q.review).length,
     score: results.filter((r) => r.correct).length,
     total: questions.value.length,
     timeUsedSeconds: QUIZ_SECONDS - Math.max(0, timeLeft.value),
