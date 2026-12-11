@@ -60,7 +60,7 @@
     <div class="text-center mb-8">
       <div class="text-6xl mb-4">🧮</div>
       <h1 class="text-5xl font-black text-indigo-700 tracking-tight">MathChrono</h1>
-      <p class="text-xl text-purple-500 font-semibold mt-2">2 minutes · 20 questions</p>
+      <p class="text-xl text-purple-500 font-semibold mt-2">2 min 15 s · 40 questions</p>
     </div>
 
     <!-- Stage + difficulty badge -->
@@ -115,7 +115,7 @@
           class="rounded-t flex-1 max-w-6 transition-all"
           :class="barColor(r.score, r.total)"
           :style="{ height: barHeight(r.score, r.total) }"
-          :title="`${r.score}/20`"
+          :title="`${r.score}/${r.total}`"
         />
       </div>
     </div>
@@ -147,7 +147,7 @@
           class="rounded-t flex-1 max-w-6 opacity-50"
           :class="barColor(r.score, r.total)"
           :style="{ height: barHeight(r.score, r.total) }"
-          :title="`${r.score}/20`"
+          :title="`${r.score}/${r.total}`"
         />
       </div>
     </div>

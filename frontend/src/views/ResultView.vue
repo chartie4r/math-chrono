@@ -28,20 +28,34 @@
       </p>
     </div>
 
-    <!-- Answers breakdown -->
-    <div class="w-full bg-white rounded-2xl shadow px-6 py-4 mb-8 text-left border border-gray-100 anim-item" style="--delay: 0.28s">
-      <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-3">Réponses</p>
-      <div class="flex flex-col gap-2 max-h-56 overflow-y-auto pr-1">
-        <div
-          v-for="(a, i) in result.answers"
-          :key="i"
-          class="flex items-center justify-between text-base"
-        >
-          <span class="font-bold text-gray-700">{{ a.question }} = {{ a.correctAnswer }}</span>
-          <span v-if="a.correct" class="text-green-500 font-bold">✅</span>
-          <span v-else class="text-red-500 font-semibold">
-            ❌ <span class="line-through text-gray-400">{{ a.userAnswer ?? '—' }}</span>
-          </span>
+    <!-- Answers stay hidden until asked for -->
+    <div class="w-full mb-8 anim-item" style="--delay: 0.28s">
+      <button
+        v-if="!showAnswers"
+        @click="showAnswers = true"
+        class="w-full bg-white border-2 border-indigo-200 text-indigo-700 text-xl font-black py-5 rounded-2xl shadow transition-all active:scale-95"
+      >
+        Voir les réponses
+      </button>
+      <div v-else class="bg-white rounded-2xl shadow p-3 md:p-4 text-left border border-gray-100">
+        <p class="text-xs font-bold text-gray-400 uppercase tracking-widest mb-1">Réponses</p>
+        <p class="text-xs md:text-sm font-semibold text-gray-500 mb-3">
+          Rouge : erreur, la bonne réponse est dans la case. Gris : pas répondu.
+        </p>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          <div
+            v-for="(a, i) in answerCells"
+            :key="i"
+            class="flex items-center justify-center gap-[0.3em] rounded-xl border-2 py-1.5 px-1 font-extrabold whitespace-nowrap tabular-nums text-[clamp(13px,2.2vw,18px)]"
+            :class="a.cellClass"
+          >
+            <span>{{ a.pre }}</span>
+            <span
+              class="min-w-[2.2em] h-[1.8em] px-[0.2em] rounded-lg border-2 bg-white flex items-center justify-center font-black"
+              :class="a.boxClass"
+            >{{ a.correctAnswer }}</span>
+            <span v-if="a.post">{{ a.post }}</span>
+          </div>
         </div>
       </div>
     </div>
@@ -69,20 +83,36 @@ import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore.js'
 import confetti from 'canvas-confetti'
+import { QUIZ_QUESTION_COUNT, splitQuestion, formatSeconds } from '../data/quiz.js'
 
 const store = useAppStore()
 const router = useRouter()
 
 const result = computed(() => store.results[0] ?? {
-  score: 0, total: 20, timeUsedSeconds: 0, stageName: '', answers: [],
+  score: 0, total: QUIZ_QUESTION_COUNT, timeUsedSeconds: 0, stageName: '', answers: [],
 })
 
 const pct = computed(() => result.value.score / result.value.total)
 
-const formattedTime = computed(() => {
-  const s = result.value.timeUsedSeconds ?? 0
-  return `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`
-})
+const formattedTime = computed(() => formatSeconds(result.value.timeUsedSeconds ?? 0))
+
+const showAnswers = ref(false)
+
+const answerCells = computed(() =>
+  result.value.answers.map((a) => {
+    const missing = a.userAnswer === null || a.userAnswer === undefined
+    let cellClass = 'bg-green-50 border-transparent text-gray-800'
+    let boxClass = 'border-green-200 text-green-700'
+    if (missing) {
+      cellClass = 'bg-gray-100 border-transparent text-gray-600'
+      boxClass = 'border-gray-300 text-gray-600'
+    } else if (!a.correct) {
+      cellClass = 'bg-red-50 border-red-600 text-gray-800'
+      boxClass = 'border-red-300 text-green-700'
+    }
+    return { ...a, ...splitQuestion(a.question), cellClass, boxClass }
+  }),
+)
 
 const scoreColor = computed(() => {
   if (pct.value >= 0.9) return 'text-green-600'

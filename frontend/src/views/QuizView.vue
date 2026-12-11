@@ -1,123 +1,106 @@
 <template>
-  <div class="flex flex-col min-h-dvh px-4 pt-6 pb-6 md:px-8 md:pt-8 md:pb-8 w-full mx-auto">
-
-    <!-- ── Top bar ── -->
-    <div class="w-full mb-3 md:mb-4">
-      <div class="flex items-center justify-end gap-2 mb-2">
-        <div class="flex items-center gap-3 md:gap-4">
-          <span
-            class="text-xl md:text-2xl font-black tabular-nums transition-colors"
-            :class="timeLeft <= warningThreshold ? 'text-red-500 animate-pulse' : 'text-indigo-600'"
-          >
-            ⏱ {{ formattedTime }}
-          </span>
-          <button
-            @click="openQuitConfirm"
-            class="text-sm md:text-base font-semibold text-red-600 bg-red-50 border border-red-300 rounded-xl py-2 px-4 md:py-2.5 md:px-5 min-h-[44px] flex items-center justify-center shrink-0 shadow-sm hover:bg-red-100 active:bg-red-200 transition-colors select-none"
-            aria-label="Quitter le quiz"
-          >
-            Quitter
-          </button>
-          <button
-            v-if="allQuestionsAnswered && !showQuitConfirm && !showEndConfirm"
-            @click="openEndConfirm"
-            class="text-sm md:text-base font-semibold text-white bg-green-500 border border-green-600 rounded-xl py-2 px-4 md:py-2.5 md:px-5 min-h-[44px] flex items-center justify-center shrink-0 shadow-sm hover:bg-green-600 active:bg-green-700 transition-colors select-none"
-            aria-label="Terminer le quiz"
-          >
-            Terminer
-          </button>
-        </div>
-      </div>
-
-      <!-- Timer bar -->
-      <div class="w-full h-3 md:h-4 bg-gray-200 rounded-full overflow-hidden">
+  <!-- Full-screen sheet: breaks out of App.vue's max-width so landscape iPad gets the whole width -->
+  <div
+    class="fixed inset-0 z-10 flex flex-col gap-3 md:gap-4 bg-[#EEF1F8] text-[#1B2340] tabular-nums select-none
+           pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]
+           pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]"
+  >
+    <!-- ── Top bar: count · timer · actions (no pace indicator: too much pressure) ── -->
+    <div class="flex items-center gap-3 md:gap-4">
+      <span class="text-2xl md:text-3xl font-black whitespace-nowrap">
+        {{ answeredCount }} <span class="text-[#5B6480] font-extrabold">/ {{ questions.length }}</span>
+      </span>
+      <div class="flex-1 h-2.5 rounded-full bg-[#D5DAE8] overflow-hidden">
         <div
-          class="h-3 md:h-4 rounded-full transition-all duration-1000"
-          :class="timeLeft <= warningThreshold ? 'bg-red-400' : 'bg-indigo-500'"
+          class="h-full rounded-full transition-[width] duration-1000 ease-linear"
+          :class="lowTime ? 'bg-orange-600' : 'bg-indigo-700'"
           :style="{ width: timerPercent + '%' }"
         />
       </div>
-
-      <!-- Progress dots: current = bigger; past skipped = yellow; past answered = blue; future = gray -->
-      <div class="flex gap-1 md:gap-2 mt-2 flex-wrap justify-center items-center">
-        <div
-          v-for="idx in questions.length"
-          :key="idx"
-          class="rounded-full transition-all duration-200 shrink-0"
-          :class="[
-            idx - 1 === currentStepIndex ? 'w-5! h-5! md:w-7! md:h-7!' : 'w-3 h-3 md:w-4 md:h-4',
-            (idx - 1 === currentStepIndex || ((idx - 1 < currentStepIndex) || (isDeferredPhase && idx - 1 !== currentStepIndex))) && skippedStepIndices.includes(idx - 1) && !answeredDeferredSteps.includes(idx - 1) ? 'bg-amber-400' : '',
-            idx - 1 === currentStepIndex && (!skippedStepIndices.includes(idx - 1) || answeredDeferredSteps.includes(idx - 1)) ? 'bg-indigo-600' : '',
-            ((idx - 1 < currentStepIndex) || (isDeferredPhase && idx - 1 !== currentStepIndex)) && (!skippedStepIndices.includes(idx - 1) || answeredDeferredSteps.includes(idx - 1)) ? 'bg-indigo-400' : '',
-            idx - 1 > currentStepIndex && !isDeferredPhase ? 'bg-gray-200' : '',
-          ]"
-        />
-      </div>
+      <span
+        class="text-3xl md:text-4xl font-black min-w-[4ch] text-right"
+        :class="lowTime ? 'text-orange-700' : 'text-indigo-700'"
+      >
+        {{ formattedTime }}
+      </span>
+      <button
+        v-if="allAnswered"
+        @click="showEndConfirm = true"
+        class="text-base md:text-lg font-bold text-white bg-green-600 rounded-xl px-4 md:px-5 min-h-[44px] active:bg-green-700"
+      >
+        Terminer
+      </button>
+      <button
+        @click="openQuitConfirm"
+        class="text-base md:text-lg font-semibold text-red-700 bg-red-50 border border-red-300 rounded-xl px-4 md:px-5 min-h-[44px] active:bg-red-100"
+        aria-label="Quitter le quiz"
+      >
+        Quitter
+      </button>
     </div>
 
-    <!-- ── Question card ── -->
-    <div
-      class="flex-1 flex flex-col items-center justify-center w-full rounded-3xl shadow-xl border-2 border-transparent bg-white transition-all duration-200 py-6 px-6 md:py-10 md:px-10 mb-4 md:mb-6 min-h-0"
-      :class="cardAnimClass"
-      @animationend="cardAnimClass = ''"
-    >
-      <p class="text-xs md:text-sm font-bold text-indigo-300 uppercase tracking-widest mb-3 md:mb-4">
-        {{ store.activeStage.name }} · {{ store.activeDifficulty.emoji }} {{ store.activeDifficulty.label }}
-      </p>
+    <!-- ── Sheet + input panel: stacked in portrait, side by side in landscape ── -->
+    <div class="flex-1 min-h-0 flex flex-col landscape:flex-row gap-3 md:gap-4">
 
-      <!-- Question (hidden when quit modal is open to avoid giving extra time) -->
-      <p class="font-black text-gray-800 leading-none text-center mb-6 md:mb-8 quiz-question-text"
-         style="font-size: clamp(2.5rem, 10vw, 5rem)">
-        {{ showQuitConfirm ? '?' : currentQuestion?.text }} =
-      </p>
-
-      <!-- Answer display (hidden when quit modal is open) -->
-      <div
-        class="flex items-center justify-center rounded-2xl border-4 px-8 min-w-28 h-20 md:min-w-36 md:h-24 md:px-10 transition-all"
-        :class="typedAnswer && !showQuitConfirm ? 'border-indigo-400 bg-indigo-50' : 'border-dashed border-gray-300 bg-white'"
-      >
-        <span
-          class="font-black tabular-nums transition-all quiz-answer-text"
-          style="font-size: clamp(2rem, 8vw, 3.5rem)"
-          :class="(typedAnswer && !showQuitConfirm) ? 'text-indigo-700' : 'text-gray-300'"
+      <!-- The 40 questions, like the paper sheet. Tap a cell to go there. -->
+      <div class="flex-1 min-h-0 min-w-0 grid grid-cols-4 grid-rows-10 gap-1.5 md:gap-2">
+        <button
+          v-for="(q, i) in questions"
+          :key="i"
+          @click="selectCell(i)"
+          class="min-h-0 min-w-0 flex items-center justify-center gap-[0.3em] rounded-xl px-1 font-extrabold whitespace-nowrap overflow-hidden transition-colors
+                 text-[clamp(13px,2.5vw,21px)] landscape:text-[clamp(13px,1.8vw,21px)]"
+          :class="i === currentIndex ? 'border-3 border-indigo-700 bg-indigo-50' : 'border-2 border-transparent bg-white'"
+          :aria-label="`Question ${i + 1}`"
         >
-          {{ showQuitConfirm ? '?' : (typedAnswer || '?') }}
-        </span>
+          <span>{{ q.pre }}</span>
+          <span
+            class="min-w-[2.2em] h-[1.8em] px-[0.2em] rounded-lg border-2 bg-white flex items-center justify-center font-black text-indigo-700"
+            :class="cellBoxClass(i)"
+          >{{ cellValue(i) }}</span>
+          <span v-if="q.post">{{ q.post }}</span>
+        </button>
       </div>
 
-      <!-- Passer button (skip, come back at end) — big touch target for kids -->
-      <button
-        v-if="!showQuitConfirm"
-        @click="skipQuestion"
-        :disabled="showFeedback || isLastQuestion"
-        class="mt-6 md:mt-8 w-full max-w-xs py-4 md:py-5 px-6 rounded-2xl text-lg md:text-xl font-bold text-amber-700 bg-amber-100 border-2 border-amber-400 shadow-md hover:bg-amber-200 active:bg-amber-300 disabled:opacity-50 disabled:pointer-events-none transition-colors select-none"
-        aria-label="Passer (revenir à la fin)"
-      >
-        Passer
-      </button>
+      <div class="flex flex-col gap-3 md:gap-4 landscape:w-[min(360px,32vw)] landscape:shrink-0">
+        <!-- Loupe: the current question, big, right above the keys -->
+        <div
+          class="shrink-0 h-[clamp(88px,12vh,148px)] landscape:h-[clamp(88px,16vh,132px)] bg-white border-3 border-indigo-700 rounded-3xl
+                 flex items-center justify-center gap-[0.25em] font-black leading-none whitespace-nowrap
+                 text-[clamp(36px,8vw,72px)] landscape:text-[clamp(28px,3.9vw,46px)]"
+        >
+          <span>{{ currentQuestion.pre }}</span>
+          <span
+            class="min-w-[2em] h-[1.45em] px-[0.25em] box-border rounded-2xl border-4 flex items-center justify-center text-indigo-700"
+            :class="loupeValue !== '' ? 'border-indigo-500 bg-indigo-50' : 'border-dashed border-[#C3C9DB] bg-white'"
+          >{{ loupeValue }}</span>
+          <span v-if="currentQuestion.post">{{ currentQuestion.post }}</span>
+        </div>
 
+        <!-- Numpad: 2×6 under the sheet in portrait, calculator 3×4 in landscape -->
+        <div class="grid grid-cols-6 gap-2.5 landscape:grid-cols-3 landscape:grid-rows-4 landscape:flex-1 landscape:min-h-0">
+          <button
+            v-for="key in numpadKeys"
+            :key="key.id"
+            @click="handleKey(key)"
+            :disabled="key.id === 'ok' && !typed"
+            class="h-[clamp(56px,7.5vh,84px)] landscape:h-auto rounded-2xl font-black transition-transform active:scale-95
+                   text-[clamp(28px,4.5vw,44px)] landscape:text-[clamp(28px,3.5vw,48px)]"
+            :class="key.class"
+            :aria-label="key.aria"
+          >
+            {{ key.label }}
+          </button>
+        </div>
+      </div>
     </div>
 
-    <!-- Numpad (disabled when quit modal is open) -->
-    <div class="w-full grid grid-cols-3 gap-3 md:gap-4 mb-1">
-      <button
-        v-for="key in numpadKeys"
-        :key="key.label"
-        @click="handleKey(key)"
-        :disabled="showFeedback || showQuitConfirm || (key.action === 'submit' && !typedAnswer)"
-        class="select-none rounded-2xl font-black transition-all active:scale-90 flex items-center justify-center"
-        :class="[key.style, numpadHeight]"
-      >
-        <span :class="key.textSize">{{ key.label }}</span>
-      </button>
-    </div>
-
-    <!-- Quit confirmation modal (pauses quiz, hides calculation) -->
+    <!-- Quit confirmation (pauses the timer; opaque so the sheet can't be studied meanwhile) -->
     <Teleport to="body">
       <Transition name="modal">
         <div
           v-if="showQuitConfirm"
-          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#1B2340]"
           @click.self="cancelQuit"
         >
           <div
@@ -127,22 +110,18 @@
             aria-labelledby="quit-modal-title"
             @click.stop
           >
-            <h2 id="quit-modal-title" class="text-lg md:text-xl font-bold text-gray-800 mb-2">
-              Quitter le quiz ?
-            </h2>
-            <p class="text-gray-600 mb-6 md:mb-8 md:text-lg">
-              Ta progression sera perdue. Tu es sûr ?
-            </p>
+            <h2 id="quit-modal-title" class="text-lg md:text-xl font-bold text-gray-800 mb-2">Quitter le quiz ?</h2>
+            <p class="text-gray-600 mb-6 md:mb-8 md:text-lg">Ta progression sera perdue. Tu es sûr ?</p>
             <div class="flex gap-3 md:gap-4">
               <button
                 @click="cancelQuit"
-                class="flex-1 py-3 px-4 md:py-4 md:px-5 rounded-xl font-semibold md:text-lg bg-gray-100 text-gray-700 active:bg-gray-200 transition-colors"
+                class="flex-1 py-3 px-4 md:py-4 rounded-xl font-semibold md:text-lg bg-gray-100 text-gray-700 active:bg-gray-200"
               >
                 Annuler
               </button>
               <button
-                @click="confirmQuit"
-                class="flex-1 py-3 px-4 md:py-4 md:px-5 rounded-xl font-semibold md:text-lg bg-red-500 text-white active:bg-red-600 transition-colors"
+                @click="quitQuiz"
+                class="flex-1 py-3 px-4 md:py-4 rounded-xl font-semibold md:text-lg bg-red-600 text-white active:bg-red-700"
               >
                 Quitter
               </button>
@@ -152,13 +131,13 @@
       </Transition>
     </Teleport>
 
-    <!-- End quiz confirmation modal -->
+    <!-- End confirmation (all questions have an answer) -->
     <Teleport to="body">
       <Transition name="modal">
         <div
           v-if="showEndConfirm"
           class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
-          @click.self="cancelEndConfirm"
+          @click.self="showEndConfirm = false"
         >
           <div
             class="modal-box bg-white rounded-2xl shadow-xl max-w-sm md:max-w-md w-full p-6 md:p-8 text-center"
@@ -167,22 +146,18 @@
             aria-labelledby="end-modal-title"
             @click.stop
           >
-            <h2 id="end-modal-title" class="text-lg md:text-xl font-bold text-gray-800 mb-2">
-              Terminer le quiz ?
-            </h2>
-            <p class="text-gray-600 mb-6 md:mb-8 md:text-lg">
-              Tu as répondu à toutes les questions. Tu veux voir ton score ?
-            </p>
+            <h2 id="end-modal-title" class="text-lg md:text-xl font-bold text-gray-800 mb-2">Terminer le quiz ?</h2>
+            <p class="text-gray-600 mb-6 md:mb-8 md:text-lg">Tu as répondu à toutes les questions. Tu veux voir ton score ?</p>
             <div class="flex gap-3 md:gap-4">
               <button
-                @click="cancelEndConfirm"
-                class="flex-1 py-3 px-4 md:py-4 md:px-5 rounded-xl font-semibold md:text-lg bg-gray-100 text-gray-700 active:bg-gray-200 transition-colors"
+                @click="showEndConfirm = false"
+                class="flex-1 py-3 px-4 md:py-4 rounded-xl font-semibold md:text-lg bg-gray-100 text-gray-700 active:bg-gray-200"
               >
                 Annuler
               </button>
               <button
-                @click="confirmEnd"
-                class="flex-1 py-3 px-4 md:py-4 md:px-5 rounded-xl font-semibold md:text-lg bg-green-500 text-white active:bg-green-600 transition-colors"
+                @click="finishQuiz"
+                class="flex-1 py-3 px-4 md:py-4 rounded-xl font-semibold md:text-lg bg-green-600 text-white active:bg-green-700"
               >
                 Terminer
               </button>
@@ -199,261 +174,171 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAppStore } from '../stores/appStore.js'
 import { generateQuestions } from '../data/stages.js'
-
-const TOTAL_SECONDS = 120
-const FEEDBACK_DELAY = 700
+import { QUIZ_QUESTION_COUNT, QUIZ_SECONDS, splitQuestion, formatSeconds } from '../data/quiz.js'
 
 const store = useAppStore()
 const router = useRouter()
 
-const questions = ref(generateQuestions(store.activeStage, store.activeDifficulty))
+const questions = ref(
+  generateQuestions(store.activeStage, store.activeDifficulty, QUIZ_QUESTION_COUNT)
+    .map((q) => ({ ...q, ...splitQuestion(q.text) })),
+)
+const answers = ref(questions.value.map(() => null)) // number | null, same order as the sheet
 const currentIndex = ref(0)
-const answers = ref([])
-const skippedStepIndices = ref([])  // indices where user clicked Passer (show yellow in stepper)
-const answeredDeferredSteps = ref([])  // step indices we skipped then answered when we came back (show blue)
-const typedAnswer = ref('')   // string built digit by digit
-const timeLeft = ref(TOTAL_SECONDS)
-const showFeedback = ref(false)
-const cardAnimClass = ref('')
+const typed = ref('')
+const timeLeft = ref(QUIZ_SECONDS)
 const showQuitConfirm = ref(false)
 const showEndConfirm = ref(false)
 
 let timerInterval = null
 
 const currentQuestion = computed(() => questions.value[currentIndex.value])
-// Which dot is "current" (bigger): main pass = steps done; deferred pass = the skipped step we're answering (dot state stays the same)
-const currentStepIndex = computed(() => {
-  const idx = currentIndex.value
-  const start = deferredStartIndex.value
-  if (idx < start) return answers.value.length + skippedStepIndices.value.length
-  const deferredPos = idx - start
-  return skippedStepIndices.value[deferredPos] ?? 0
+const answeredCount = computed(() => answers.value.filter((a) => a !== null).length)
+const allAnswered = computed(() => answeredCount.value === questions.value.length)
+const formattedTime = computed(() => formatSeconds(timeLeft.value))
+const timerPercent = computed(() => (timeLeft.value / QUIZ_SECONDS) * 100)
+const lowTime = computed(() => timeLeft.value <= 20)
+
+// What the current cell shows: what's being typed, else the answer already given
+const loupeValue = computed(() => {
+  if (typed.value) return typed.value
+  const a = answers.value[currentIndex.value]
+  return a === null ? '' : String(a)
 })
 
-// Deferred (skipped) questions start at this index; after that we show "Question 1 / N" etc.
-const deferredStartIndex = computed(() => Math.max(0, questions.value.length - skippedStepIndices.value.length))
-const isDeferredPhase = computed(() => currentIndex.value >= deferredStartIndex.value)
+function cellValue(i) {
+  if (i === currentIndex.value) return loupeValue.value
+  const a = answers.value[i]
+  return a === null ? '' : a
+}
 
-// Displayed number: increases on each answer and each skip (1..20), then 1..numSkipped for deferred questions
-const displayedQuestionNumber = computed(() => {
-  const idx = currentIndex.value
-  const start = deferredStartIndex.value
-  if (idx < start) return answers.value.length + skippedStepIndices.value.length + 1
-  return idx - start + 1
+function cellBoxClass(i) {
+  const filled = cellValue(i) !== ''
+  if (i === currentIndex.value) return filled ? 'border-indigo-500' : 'border-dashed border-indigo-300'
+  return filled ? 'border-indigo-200' : 'border-dashed border-[#C3C9DB]'
+}
+
+// Portrait: 2 rows of 6 under the sheet. Landscape: calculator layout beside it.
+const isLandscape = ref(false)
+const landscapeQuery = window.matchMedia('(orientation: landscape)')
+const onOrientationChange = (e) => { isLandscape.value = e.matches }
+
+const DIGIT_CLASS = 'bg-white border border-[#D5DAE8] shadow-[0_2px_0_#D5DAE8] text-[#1B2340] active:bg-gray-100'
+const KEY_DEFS = {
+  back: { label: '⌫', aria: 'Effacer', class: 'bg-[#E2E6F0] border border-[#D5DAE8] text-[#1B2340] active:bg-gray-300' },
+  ok: { label: '✓', aria: 'Valider', class: 'bg-green-700 text-white shadow-[0_2px_0_#14532d] disabled:bg-gray-300 disabled:shadow-none' },
+}
+const numpadKeys = computed(() => {
+  const order = isLandscape.value
+    ? ['7', '8', '9', '4', '5', '6', '1', '2', '3', 'back', '0', 'ok']
+    : ['1', '2', '3', '4', '5', 'back', '6', '7', '8', '9', '0', 'ok']
+  return order.map((id) => ({ id, ...(KEY_DEFS[id] ?? { label: id, aria: id, class: DIGIT_CLASS }) }))
 })
-// Total always 20, even when answering deferred (skipped) questions
-const displayedQuestionTotal = computed(() => questions.value.length)
 
-// Only disable skip when there's literally one question (nowhere to skip to)
-const isLastQuestion = computed(() => questions.value.length <= 1)
-const allQuestionsAnswered = computed(() => answers.value.length === questions.value.length)
-const formattedTime = computed(() => {
-  const m = Math.floor(timeLeft.value / 60)
-  const s = timeLeft.value % 60
-  return `${m}:${s.toString().padStart(2, '0')}`
-})
-const timerPercent = computed(() => (timeLeft.value / TOTAL_SECONDS) * 100)
-const warningThreshold = Math.round(TOTAL_SECONDS * 0.15)
+function selectCell(i) {
+  currentIndex.value = i
+  typed.value = ''
+}
 
-// Numpad layout — rows: 7 8 9 / 4 5 6 / 1 2 3 / ⌫ 0 ✓ (text sizes responsive for iPad)
-const numpadKeys = [
-  { label: '7', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '8', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '9', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '4', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '5', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '6', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '1', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '2', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '3', action: 'digit', style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '⌫',  action: 'backspace', style: 'bg-gray-100 shadow border border-gray-200 text-gray-500 active:bg-gray-200', textSize: 'text-2xl md:text-3xl' },
-  { label: '0', action: 'digit',     style: 'bg-white shadow border border-gray-200 text-gray-800 active:bg-gray-100', textSize: 'text-3xl md:text-4xl' },
-  { label: '✓',  action: 'submit',   style: 'bg-green-500 shadow-md text-white disabled:bg-gray-300 disabled:shadow-none active:bg-green-600', textSize: 'text-3xl md:text-4xl' },
-]
+function typeDigit(d) {
+  if (typed.value.length < 3) typed.value += d
+}
 
-// Taller buttons on tablet (iPad Air 11"/13") — big touch targets for kids
-const numpadHeight = 'h-14 sm:h-20 md:h-24 min-h-[52px]'
+function nextOpen(from) {
+  const n = questions.value.length
+  for (let k = 1; k < n; k++) {
+    const j = (from + k) % n
+    if (answers.value[j] === null) return j
+  }
+  return -1
+}
+
+// Only ✓ (or a tap on a cell) moves on — never automatic
+function submit() {
+  if (!typed.value) return
+  answers.value[currentIndex.value] = Number(typed.value)
+  typed.value = ''
+  const next = nextOpen(currentIndex.value)
+  if (next !== -1) currentIndex.value = next
+}
 
 function handleKey(key) {
-  if (showFeedback.value) return
-  if (key.action === 'digit') {
-    if (typedAnswer.value.length < 3) typedAnswer.value += key.label
-  } else if (key.action === 'backspace') {
-    typedAnswer.value = typedAnswer.value.slice(0, -1)
-  } else if (key.action === 'submit') {
-    submitAnswer()
-  }
+  if (key.id === 'back') typed.value = typed.value.slice(0, -1)
+  else if (key.id === 'ok') submit()
+  else typeDigit(key.id)
 }
 
-// Physical keyboard support (desktop / iPad external keyboard)
+// Physical keyboard (desktop / iPad keyboard)
 function handleKeydown(e) {
-  if (showFeedback.value || showQuitConfirm.value) return
-  if (e.key >= '0' && e.key <= '9') {
-    if (typedAnswer.value.length < 3) typedAnswer.value += e.key
-  } else if (e.key === 'Backspace') {
-    typedAnswer.value = typedAnswer.value.slice(0, -1)
-  } else if (e.key === 'Enter' && typedAnswer.value) {
-    submitAnswer()
-  }
+  if (showQuitConfirm.value || showEndConfirm.value) return
+  if (e.key >= '0' && e.key <= '9') typeDigit(e.key)
+  else if (e.key === 'Backspace') typed.value = typed.value.slice(0, -1)
+  else if (e.key === 'Enter') submit()
+  else return
+  e.preventDefault() // a focused cell button would otherwise also get the Enter "click"
 }
 
-function skipQuestion() {
-  if (showFeedback.value || showQuitConfirm.value || isLastQuestion.value) return
-  const start = deferredStartIndex.value
-  const inDeferred = currentIndex.value >= start
-  const wasAtLastIndex = currentIndex.value === questions.value.length - 1
-  // Main pass: record step so dot turns yellow; deferred: step already in list, just advance
-  if (!inDeferred) {
-    const stepIndex = answers.value.length + skippedStepIndices.value.length
-    skippedStepIndices.value.push(stepIndex)
-  }
-  const q = currentQuestion.value
-  questions.value = [
-    ...questions.value.slice(0, currentIndex.value),
-    ...questions.value.slice(currentIndex.value + 1),
-    q,
-  ]
-  typedAnswer.value = ''
-  // Advance to next question: deferred → next deferred; main at last slot → first unanswered (deferred)
-  // Never finish here — quiz only ends when the 2-minute timer runs out
-  if (inDeferred) {
-    currentIndex.value++
-    if (currentIndex.value >= questions.value.length) currentIndex.value = deferredStartIndex.value
-  } else if (wasAtLastIndex) {
-    // Use updated deferredStartIndex (after we pushed this skip) so we land on first deferred question
-    currentIndex.value = deferredStartIndex.value
-  }
+function startTimer() {
+  if (timerInterval !== null) return
+  timerInterval = setInterval(() => {
+    timeLeft.value--
+    if (timeLeft.value <= 0) finishQuiz()
+  }, 1000)
 }
 
-async function submitAnswer() {
-  if (!typedAnswer.value || showFeedback.value) return
-
-  const userNum = Number(typedAnswer.value)
-  const correct = userNum === currentQuestion.value.answer
-  showFeedback.value = true
-
-  answers.value.push({
-    question: currentQuestion.value.text,
-    userAnswer: userNum,
-    correctAnswer: currentQuestion.value.answer,
-    correct,
-  })
-
-  // When we answer a deferred (skipped) question, mark that step as answered so its dot turns blue
-  const start = deferredStartIndex.value
-  if (currentIndex.value >= start) {
-    const deferredPos = currentIndex.value - start
-    const stepIndex = skippedStepIndices.value[deferredPos]
-    if (stepIndex !== undefined) answeredDeferredSteps.value.push(stepIndex)
-  }
-
-  await new Promise((r) => setTimeout(r, FEEDBACK_DELAY))
-
-  if (currentIndex.value < questions.value.length - 1) {
-    currentIndex.value++
-    typedAnswer.value = ''
-    showFeedback.value = false
-  } else if (skippedStepIndices.value.length > 0) {
-    // Go directly to the first skipped question instead of showing results
-    currentIndex.value = deferredStartIndex.value
-    typedAnswer.value = ''
-    showFeedback.value = false
-  } else {
-    // All answered, no skipped — stay on last question and wait for the 2-minute timer
-    typedAnswer.value = ''
-    showFeedback.value = false
-  }
+function stopTimer() {
+  clearInterval(timerInterval)
+  timerInterval = null
 }
 
 function finishQuiz() {
-  clearInterval(timerInterval)
-  const score = answers.value.filter((a) => a.correct).length
+  stopTimer()
+  showEndConfirm.value = false
+  const results = questions.value.map((q, i) => ({
+    question: q.text,
+    userAnswer: answers.value[i],
+    correctAnswer: q.answer,
+    correct: answers.value[i] === q.answer,
+  }))
   store.saveResult({
-    score,
+    score: results.filter((r) => r.correct).length,
     total: questions.value.length,
-    timeUsedSeconds: TOTAL_SECONDS - timeLeft.value,
-    answers: answers.value,
+    timeUsedSeconds: QUIZ_SECONDS - Math.max(0, timeLeft.value),
+    answers: results,
   })
   router.push('/result')
 }
 
-function quitQuiz() {
-  clearInterval(timerInterval)
-  timerInterval = null
-  router.push('/')
-}
-
 function openQuitConfirm() {
   showQuitConfirm.value = true
-  clearInterval(timerInterval)
-  timerInterval = null
+  stopTimer()
 }
 
 function cancelQuit() {
   showQuitConfirm.value = false
-  if (timerInterval === null) {
-    timerInterval = setInterval(() => {
-      timeLeft.value--
-      if (timeLeft.value <= 0) {
-        while (answers.value.length < questions.value.length) {
-          const q = questions.value[answers.value.length]
-          answers.value.push({ question: q.text, userAnswer: null, correctAnswer: q.answer, correct: false })
-        }
-        finishQuiz()
-      }
-    }, 1000)
-  }
+  startTimer()
 }
 
-function confirmQuit() {
-  quitQuiz()
-}
-
-function openEndConfirm() {
-  showEndConfirm.value = true
-}
-
-function cancelEndConfirm() {
-  showEndConfirm.value = false
-}
-
-function confirmEnd() {
-  showEndConfirm.value = false
-  finishQuiz()
+function quitQuiz() {
+  stopTimer()
+  router.push('/')
 }
 
 onMounted(() => {
+  isLandscape.value = landscapeQuery.matches
+  landscapeQuery.addEventListener('change', onOrientationChange)
   window.addEventListener('keydown', handleKeydown)
-  timerInterval = setInterval(() => {
-    timeLeft.value--
-    if (timeLeft.value <= 0) {
-      while (answers.value.length < questions.value.length) {
-        const q = questions.value[answers.value.length]
-        answers.value.push({ question: q.text, userAnswer: null, correctAnswer: q.answer, correct: false })
-      }
-      finishQuiz()
-    }
-  }, 1000)
+  startTimer()
 })
 
 onUnmounted(() => {
+  landscapeQuery.removeEventListener('change', onOrientationChange)
   window.removeEventListener('keydown', handleKeydown)
-  clearInterval(timerInterval)
+  stopTimer()
 })
 </script>
 
 <style scoped>
-/* iPad and up: larger question/answer text to fill the viewport */
-@media (min-width: 768px) {
-  .quiz-question-text {
-    font-size: clamp(3rem, 8vw, 6rem);
-  }
-  .quiz-answer-text {
-    font-size: clamp(2.5rem, 6vw, 4rem);
-  }
-}
-
-/* Modal overlay */
 .modal-enter-active,
 .modal-leave-active {
   transition: opacity 0.2s ease;
